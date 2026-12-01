@@ -3,7 +3,7 @@
 // the repo owner). Covers data integrity, physics sanity, known reference objects and
 // consistency between the map pipeline and the report page.
 import { readFile } from 'node:fs/promises';
-import { ORDER, TIERS, DEFAULTS, CLASSES, waterPrice } from '../js/model.js';
+import { ORDER, TIERS, DEFAULTS, CLASSES, waterPrice, evaluate } from '../js/model.js';
 import { buildObjects, rankAll, pricesFrom, decodeLambert, PRICE_BOUNDS, LAM_VERSION, shortName } from '../js/pipeline.js';
 import { lambert, body, stateAt, depLEO, depMoon, entrySpeed, capL1 } from '../js/lambert.js';
 import { jdNow, planetElements } from '../js/orbits.js';
@@ -121,6 +121,11 @@ if (cmp && worse / cmp > 0.05) fail(`${worse}/${cmp} trajectories are >6 km/s wo
 
 // ---------- 6. ranking / tier logic ----------
 const A = ranked.filter(o => !o.comet);
+// the other settings users can pick must give finite numbers too (Moon base, risky ships)
+for (const S of [{ ...DEFAULTS, base: 'moon' }, { ...DEFAULTS, risk: 100, trips: 1 }, { ...DEFAULTS, risk: 0 }]) {
+  const badS = objs.filter(o => !Number.isFinite(evaluate(o, S, prices).profit)).length;
+  check(badS === 0, `${badS} objects give non-finite profit with ${JSON.stringify({ base: S.base, risk: S.risk, trips: S.trips })}`);
+}
 const counts = Object.fromEntries(TIERS.map(t => [t.key, A.filter(o => o.tier.key === t.key).length]));
 check(Object.values(counts).reduce((a, b) => a + b, 0) === A.length, 'tier counts do not add up');
 check(A.every((o, i) => o.rank === i + 1), 'ranks not sequential');
