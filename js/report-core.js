@@ -33,7 +33,7 @@ export function renderReport({ ranked, prices, cadList = [], past = null, refDat
   const lead = best
     ? (profitable
       ? `At ${live ? 'live' : 'current'} metal prices and default mission costs, <b>${profitable.toLocaleString()}</b> of ${A.length.toLocaleString()} tracked asteroids would turn a profit. The best target is <b>${esc(short(best.name))}</b> at an expected <b>${money(best.ev.profit)}</b> per trip`
-      : `At ${live ? 'live' : 'current'} metal prices and default mission costs, <b>none</b> of the ${A.length.toLocaleString()} tracked asteroids would turn a profit yet. The closest is <b>${esc(short(best.name))}</b>, at an expected <b>${money(best.ev.profit)}</b> per trip`)${best.lam ? `, with its cheapest launch window on <b>${jdDate(best.lam.t0)}</b>` : ''}.`
+      : `At ${live ? 'live' : 'current'} metal prices and default mission costs, <b>none</b> of the ${A.length.toLocaleString()} tracked asteroids would turn a profit yet. The closest is <b>${esc(short(best.name))}</b>, at an expected <b>${money(best.ev.profit)}</b> per trip`) + `${best.lam ? `, with its cheapest launch window on <b>${jdDate(best.lam.t0)}</b>` : ''}.`
     : 'No data.';
   const desc = best ? `Best asteroid mining target now: ${short(best.name)} (${money(best.ev.profit)}/trip). ${profitable || 'None'} profitable of ${A.length.toLocaleString()} tracked, live NASA data.` : '';
 
