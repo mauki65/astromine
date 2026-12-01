@@ -46,7 +46,7 @@ const lam = decodeLambert(lamRaw);
   // and it must undercut the Earth-launch alternative (launch × rocket-equation factor to L1)
   check(wp < DEFAULTS.costEarth * Math.exp(3.77 / (DEFAULTS.isp * 9.80665 / 1000)) * 0.999, 'asteroid water not cheaper than Earth-launched water');
   check(near(wp2 / wp, 2, 1e-9), 'water price does not follow launch cost');
-  check(waterPrice({ ...DEFAULTS, base: 'moon' }) <= wp, 'Moon-base water dearer than Earth-launched water');
+  check(waterPrice({ ...DEFAULTS, base: 'moon' }) === wp, 'water price should not depend on where the ship launches');
   check(DEFAULTS.trips >= 1 && DEFAULTS.buildCost >= 300, 'spacecraft cost/trips defaults implausible');
   // water odds must stay within what spectra support (≥30–43% of C-complex hydrated, Rivkin & DeMeo 2019)
   check(CLASSES.C.p.water <= 0.7 && CLASSES.D.p.water <= CLASSES.C.p.water, 'water chance for C/D types above the evidence');

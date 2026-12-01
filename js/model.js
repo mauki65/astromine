@@ -173,15 +173,16 @@ export function prepare(row, F) {
 // ---------- Economics ----------
 // One reusable spacecraft per asteroid. Each trip it brings back up to `returnCap` tonnes:
 //  • metals → Earth in a heat-shielded capsule, sold at market prices, or
-//  • water  → a fuel depot at Earth–Moon L1, priced 20% below launching the same water there from Earth
-//    (or the Moon) – buyers' only alternative; no such market exists yet.
+//  • water  → a fuel depot at Earth–Moon L1, priced 20% below launching the same water there from Earth –
+//    buyers' alternative; no such market exists yet. A Moon base makes launches cheap, but its own water is
+//    assumed to fuel the base only, not to be sold at the depot.
 // Return fuel is made from asteroid water when there is enough. The ship flies until it is lost
 // (`risk` per trip) or reaches `trips`; if the first visit finds no water for the fuel home, the venture ends.
 export const DEFAULTS = {
   base: 'earth', costEarth: 500, moonPct: 10, dryMass: 25, buildCost: 1000, trips: 10, opsCost: 10,
   isp: 380, returnCap: 400, stayMonths: 9, risk: 5, launchMode: 'best',
 };
-const DEPOT = { fromLEO: 3.77, fromLLO: 0.64 };  // km/s to Earth–Moon L1
+const LEO_TO_L1 = 3.77;                          // km/s from low Earth orbit to the Earth–Moon L1 depot
 const WATER_DISCOUNT = 0.2;               // asteroid water sells this much below the launch alternative
 const TANK = 0.10;                                // fuel-tank mass per kg of return fuel (hydrogen–oxygen stages)
 const SHIELD = 0.15;                              // heat-shield capsule mass per kg of metal cargo
@@ -191,9 +192,7 @@ const G0 = 9.80665;
 const ve = S => Math.max(50, S.isp) * G0 / 1000;   // floor keeps half-typed inputs finite
 const perKgLaunch = S => S.base === 'moon' ? S.costEarth * S.moonPct / 100 : S.costEarth;
 export function waterPrice(S) {
-  const viaEarth = S.costEarth * Math.exp(DEPOT.fromLEO / ve(S));
-  const alt = S.base === 'moon' ? Math.min(viaEarth, perKgLaunch(S) * Math.exp(DEPOT.fromLLO / ve(S))) : viaEarth;
-  return alt * (1 - WATER_DISCOUNT);
+  return S.costEarth * Math.exp(LEO_TO_L1 / ve(S)) * (1 - WATER_DISCOUNT);
 }
 
 function route(o, S, prices, to) {
