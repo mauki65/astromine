@@ -31,9 +31,11 @@ export function renderReport({ ranked, prices, cadList = [], past = null, refDat
   const profitable = A.filter(o => o.ev.profit > 0).length;
   const top = A.slice(0, 10), best = top[0];
   const lead = best
-    ? `At ${live ? 'live' : 'current'} metal prices and default mission costs, <b>${profitable.toLocaleString()}</b> of ${A.length.toLocaleString()} tracked asteroids would turn a profit. The best target is <b>${esc(short(best.name))}</b> at an expected <b>${money(best.ev.profit)}</b> per trip${best.lam ? `, with its cheapest launch window on <b>${jdDate(best.lam.t0)}</b>` : ''}.`
+    ? (profitable
+      ? `At ${live ? 'live' : 'current'} metal prices and default mission costs, <b>${profitable.toLocaleString()}</b> of ${A.length.toLocaleString()} tracked asteroids would turn a profit. The best target is <b>${esc(short(best.name))}</b> at an expected <b>${money(best.ev.profit)}</b> per trip`
+      : `At ${live ? 'live' : 'current'} metal prices and default mission costs, <b>none</b> of the ${A.length.toLocaleString()} tracked asteroids would turn a profit yet. The closest is <b>${esc(short(best.name))}</b>, at an expected <b>${money(best.ev.profit)}</b> per trip`)${best.lam ? `, with its cheapest launch window on <b>${jdDate(best.lam.t0)}</b>` : ''}.`
     : 'No data.';
-  const desc = best ? `Best asteroid mining target now: ${short(best.name)} (${money(best.ev.profit)}/mission). ${profitable} profitable of ${A.length.toLocaleString()} tracked, live NASA data.` : '';
+  const desc = best ? `Best asteroid mining target now: ${short(best.name)} (${money(best.ev.profit)}/trip). ${profitable || 'None'} profitable of ${A.length.toLocaleString()} tracked, live NASA data.` : '';
 
   const topRows = top.map(o => {
     const prev = past?.ranks?.[o.name], mv = prev ? prev - o.rank : null;
@@ -79,7 +81,7 @@ export function renderReport({ ranked, prices, cadList = [], past = null, refDat
   <p class="lead">${lead}</p>
   <a class="cta" href="../">Open the live map →</a>
 
-  <h2>Top 10 targets right now</h2>
+  <h2>${profitable ? 'Top 10 targets right now' : 'The 10 closest to paying off'}</h2>
   <p class="muted">Default mission: launch from low Earth orbit at $${S.costEarth}/kg, ${S.stayMonths}-month stay, ${S.returnCap} t cargo back. Launch dates are exact trajectories over the next 10 years. Spacecraft ($${(S.buildCost / 1000).toFixed(1)}B) reused for ${S.trips} trips. <b>Key assumption:</b> water is sold as rocket fuel at a depot near the Moon for $${Math.round(waterPrice(S)).toLocaleString('en-US')}/kg — 20% below what launching the same water from Earth would cost. No such market exists yet. Change the assumptions on the map.</p>
   <div class="tablewrap"><table>
     <thead><tr><th>#</th><th>Object</th><th>Tier</th><th style="text-align:right">Profit / trip</th><th style="text-align:right">Δv round trip</th><th style="text-align:right">Best launch</th><th style="text-align:right">${refDate ? `Rank vs ${refDate}` : 'Rank change'}</th></tr></thead>

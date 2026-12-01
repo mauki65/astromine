@@ -473,7 +473,7 @@ function renderList() {
     list.push(o); if (list.length >= 60) break;
   }
   const prof = objs.filter(o => o.ev.profit > 0 && (o.comet ? st.comets : st.asteroids)).length;
-  $('#tcount').textContent = `${prof.toLocaleString()} profitable`;
+  $('#tcount').textContent = prof ? `${prof.toLocaleString()} profitable` : 'none profitable yet · closest first';
   $('#tlist').innerHTML = list.map(o => `<li data-i="${objs.indexOf(o)}">
     <span class="bar" style="background:${o.tier.color}"></span>
     <span><div class="n">${icon(SHAPE[o.tier.key], o.tier.color)} ${esc(shortName(o.name))}</div><div class="s"><i class="evd" style="background:${EVIDENCE[o.evidence].color}" title="${EVIDENCE[o.evidence].label}"></i>#${o.rank} · ${typeLabel(o)} · ${dist(o.D)} · Δv ${(o.ev.dvOut + o.ev.dvRet).toFixed(1)}${o.dv.src === 'estimate' ? '~' : ''} km/s</div></span>

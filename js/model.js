@@ -261,20 +261,19 @@ export function evaluate(o, S, prices) {
 
 export function assignTiers(objs, extra = []) {
   // Tiers are percentiles of the asteroid population; optional layers (comets)
-  // are slotted in by profit so toggling them never re-ranks the asteroids.
+  // are slotted in by profit so toggling them never re-ranks the asteroids. Tiers rank how close an
+  // asteroid comes to paying off – at the default settings even Mythic ones may still lose money.
   const sorted = [...objs].sort((a, b) => b.ev.profit - a.ev.profit);
   const n = sorted.length;
   const floor = {};
   sorted.forEach((o, r) => {
     const f = (r + 1) / n;
     o.tier = TIERS.find(t => f <= t.top);
-    if (o.tier.rank < 2 && !(o.ev.profit > 0)) o.tier = TIERS[2];   // Mythic and Legendary must actually pay
     o.rank = r + 1;
     floor[o.tier.key] = o.ev.profit;
   });
   for (const o of extra) {
     o.tier = TIERS.find(t => floor[t.key] !== undefined && o.ev.profit >= floor[t.key]) || TIERS[TIERS.length - 1];
-    if (o.tier.rank < 2 && !(o.ev.profit > 0)) o.tier = TIERS[2];   // Mythic and Legendary must actually pay
     let lo = 0, hi = n;  // rank = position among asteroids
     while (lo < hi) { const m = (lo + hi) >> 1; sorted[m].ev.profit > o.ev.profit ? lo = m + 1 : hi = m; }
     o.rank = lo + 1;
