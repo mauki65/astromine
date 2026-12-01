@@ -186,6 +186,7 @@ export const WATER_DISCOUNT = 0.2;               // asteroid water sells this mu
 const TANK = 0.10;                                // fuel-tank mass per kg of return fuel (hydrogen–oxygen stages)
 const SHIELD = 0.15;                              // heat-shield capsule mass per kg of metal cargo
 export const RECOVERY = 0.6;                      // share of each material actually extracted
+const ORE = 50000;                                // t of rock one ship can dig and process per stay (~185 t/day)
 const G0 = 9.80665;
 const ve = S => Math.max(50, S.isp) * G0 / 1000;   // floor keeps half-typed inputs finite
 const perKgLaunch = S => S.base === 'moon' ? S.costEarth * S.moonPct / 100 : S.costEarth;
@@ -197,7 +198,7 @@ export function waterPrice(S) {
 
 function route(o, S, prices, to) {
   const C = CLASSES[o.cls], v = ve(S), launchKg = perKgLaunch(S);
-  const rock = o.mass * 0.5;                                   // at most half of a (small) body is reachable
+  const rock = Math.min(ORE * 1000, o.mass * 0.5);            // rock processed per stay (kg)
   const items = ORDER.filter(k => C.g[k]).map(k => {
     const sells = to === 'depot' ? k === 'water' : k !== 'water';
     return {
