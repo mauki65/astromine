@@ -121,6 +121,8 @@ if (cmp && worse / cmp > 0.05) fail(`${worse}/${cmp} trajectories are >6 km/s wo
 
 // ---------- 6. ranking / tier logic ----------
 const A = ranked.filter(o => !o.comet);
+// a visited/sampled asteroid's composition is known, so its odds must not be discounted
+check(A.filter(o => o.evidence === 'sample').every(o => o.ev.items.every(i => i.chance === 0.97)), 'Confirmed asteroid with uncertain composition');
 // the other settings users can pick must give finite numbers too (Moon base, risky ships)
 for (const S of [{ ...DEFAULTS, base: 'moon' }, { ...DEFAULTS, risk: 100, trips: 1 }, { ...DEFAULTS, risk: 0 }]) {
   const badS = objs.filter(o => !Number.isFinite(evaluate(o, S, prices).profit)).length;

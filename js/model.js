@@ -201,7 +201,8 @@ function route(o, S, prices, to) {
   const items = ORDER.filter(k => C.g[k]).map(k => {
     const sells = to === 'depot' ? k === 'water' : k !== 'water';
     return {
-      k, grade: C.g[k], chance: Math.min(0.97, C.p[MATERIALS[k].group] * (0.4 + 0.6 * o.conf)),
+      k, grade: C.g[k], chance: o.evidence === 'sample' ? 0.97     // visited or sampled: composition is known
+        : Math.min(0.97, C.p[MATERIALS[k].group] * (0.4 + 0.6 * o.conf)),
       kg: rock * C.g[k] * RECOVERY, price: sells ? (k === 'water' ? waterPrice(S) : prices[k] || 0) : 0,
     };
   });
