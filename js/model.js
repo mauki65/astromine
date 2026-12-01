@@ -37,10 +37,10 @@ export const CLASSES = {
        p: { metal: .85, pgm: .55, water: .1 } },
   C: { label: 'Carbonaceous (C-type)', analog: 'CI/CM chondrites', density: 1300, albedo: 0.06,
        g: { Fe: .18, Ni: .011, Co: 5e-4, Cu: 1.2e-4, Pt: .9*ppm, Pd: .55*ppm, Rh: .13*ppm, Ir: .45*ppm, Ru: .68*ppm, Os: .49*ppm, Au: .15*ppm, water: .10 },
-       p: { metal: .6, pgm: .5, water: .85 } },
+       p: { metal: .6, pgm: .5, water: .6 } },   // hydrated: ≥30–43% of C-complex (Rivkin & DeMeo 2019, a lower limit)
   D: { label: 'Primitive (D/P-type)', analog: 'Tagish Lake-like, ice-rich', density: 1000, albedo: 0.05,
        g: { Fe: .15, Ni: .009, Co: 4e-4, Cu: 1e-4, Pt: .8*ppm, Pd: .5*ppm, Rh: .12*ppm, Ir: .4*ppm, Ru: .6*ppm, Os: .45*ppm, Au: .14*ppm, water: .2 },
-       p: { metal: .5, pgm: .45, water: .6 } },
+       p: { metal: .5, pgm: .45, water: .4 } },   // near the Sun most D-types show no water features
   E: { label: 'Enstatite (E-type)', analog: 'Aubrites / enstatite chondrites', density: 2700, albedo: 0.5,
        g: { Fe: .1, Ni: .006, Co: 3e-4, Cu: 1e-4, Pt: .6*ppm, Pd: .4*ppm, Rh: .1*ppm, Ir: .3*ppm, Ru: .4*ppm, Os: .3*ppm, Au: .1*ppm, water: 0 },
        p: { metal: .5, pgm: .3, water: .02 } },
@@ -145,14 +145,15 @@ function deltaV(a, e, incDeg) {
   const ret = dvArr + 0.3 + Math.max(0, entrySpeed(vinf) - 12);
   // to the depot instead: no atmosphere to slow down in – brake at perigee and match L1 (see capL1)
   const retDepot = dvArr + 0.3 + capL1(vinf);
-  return { vinf, dvArr, leo, moon, ret, retDepot, transferYr, src: 'estimate' };
+  // a reused ship starts later trips at the depot: leaving L1 mirrors arriving there
+  return { vinf, dvArr, leo, moon, ret, retDepot, fromL1: capL1(vinf), transferYr, src: 'estimate' };
 }
 
 // NASA NHATS: round trip from a 400 km LEO, >=8 day stay, <=450 days, Earth return by
 // atmospheric entry. Rescale our Δv split so its total matches NASA's optimised value.
 export function applyNhats(o, n) {
   const d = o.dv, est = d.leo + d.dvArr + d.ret, k = n.dv / est, lm = d.leo - d.moon;
-  d.leo *= k; d.dvArr *= k; d.ret *= k; d.retDepot *= k; d.moon = Math.max(0.5, d.leo - lm);
+  d.leo *= k; d.dvArr *= k; d.ret *= k; d.retDepot *= k; d.fromL1 *= k; d.moon = Math.max(0.5, d.leo - lm);
   d.transferYr = Math.max(30, (n.dur - 8) / 2) / 365.25;
   d.src = 'nhats'; d.nhats = n;
 }
@@ -183,6 +184,7 @@ export const DEFAULTS = {
 };
 const DEPOT = { fromLEO: 3.77, fromLLO: 0.64 };  // km/s to Earth–Moon L1
 export const WATER_DISCOUNT = 0.2;               // asteroid water sells this much below the launch alternative
+const TANK = 0.10;                                // fuel-tank mass per kg of return fuel (hydrogen–oxygen stages)
 const SHIELD = 0.15;                              // heat-shield capsule mass per kg of metal cargo
 const G0 = 9.80665;
 const ve = S => Math.max(50, S.isp) * G0 / 1000;   // floor keeps half-typed inputs finite
@@ -207,7 +209,8 @@ function route(o, S, prices, to) {
   }
   const dvRet = to === 'depot' ? o.dv.retDepot : o.dv.ret;
   const dry = S.dryMass * 1000, shieldK = to === 'earth' ? SHIELD : 0;
-  const mrRet = Math.exp(dvRet / v) - 1;
+  // Return fuel per kg of ship+cargo, including the tanks that hold it (they need fuel too).
+  const mr0 = Math.exp(dvRet / v) - 1, mrRet = mr0 / Math.max(0.1, 1 - TANK * mr0);
   const dvOut = (S.base === 'moon' ? o.dv.moon : o.dv.leo) + o.dv.dvArr, mrOut = Math.exp(dvOut / v) - 1;
   // Return fuel from asteroid water – only if the rock holds enough to bring at least the empty ship home.
   const w = items.find(i => i.k === 'water');
@@ -228,14 +231,19 @@ function route(o, S, prices, to) {
     revenue += it.value;
   }
   const payload = S.returnCap * 1000 - cap, shield = payload * shieldK;
-  const propRet = (dry + payload + shield) * mrRet;
+  const propRet = (dry + payload + shield) * mrRet, tank = TANK * propRet;
   const launchedRet = useIsru ? 0 : propRet;
-  const outMass = dry + shield + launchedRet;
+  const outMass = dry + tank + shield + launchedRet;                // tanks fly out every trip (outbound fuel uses them too)
   const propOut = outMass * mrOut;
   const trips = Math.max(1, S.trips || 1);
-  const launchMass = dry / trips + shield + launchedRet + propOut;   // the spacecraft itself is launched once
+  const launchMass = (dry + tank) / trips + shield + launchedRet + propOut;   // the ship itself is launched once
   const years = 2 * o.dv.transferYr + S.stayMonths / 12;
-  const costLaunch = launchMass * perKgLaunch(S);
+  // First trip leaves from low Earth (or lunar) orbit. A ship that sold water at the depot starts the next
+  // trips there, refuelled with its own water (worth the depot price) – unless launching fuel is cheaper.
+  const first = launchMass * perKgLaunch(S);
+  const fromDepot = to === 'depot' && o.dv.fromL1 != null
+    ? outMass * (Math.exp((o.dv.fromL1 + o.dv.dvArr) / v) - 1) * waterPrice(S) + (shield + launchedRet) * perKgLaunch(S) : Infinity;
+  const costLaunch = (first + (trips - 1) * Math.min(first, fromDepot)) / trips;
   const costProc = (ore / 1000) * S.procCost;
   const costFixed = S.buildCost * 1e6 / trips + S.opsCost * 1e6 * years;
   const cost = costLaunch + costProc + costFixed;
@@ -243,7 +251,7 @@ function route(o, S, prices, to) {
   const profit = expRevenue - cost;
   return {
     to, items, revenue, expRevenue, cost, costLaunch, costProc, costFixed, profit, roi: profit / cost,
-    launchMass, propOut, propRet, useIsru, payload, shield, ore, dvOut, dvRet, years, trips,
+    launchMass, propOut, propRet, tank, useIsru, payload, shield, ore, dvOut, dvRet, years, trips,
   };
 }
 export function evaluate(o, S, prices) {

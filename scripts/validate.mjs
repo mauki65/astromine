@@ -48,6 +48,8 @@ const lam = decodeLambert(lamRaw);
   check(near(wp2 / wp, 2, 1e-9), 'water price does not follow launch cost');
   check(waterPrice({ ...DEFAULTS, base: 'moon' }) <= wp, 'Moon-base water dearer than Earth-launched water');
   check(DEFAULTS.trips >= 1 && DEFAULTS.buildCost >= 300, 'spacecraft cost/trips defaults implausible');
+  // water odds must stay within what spectra support (≥30–43% of C-complex hydrated, Rivkin & DeMeo 2019)
+  check(CLASSES.C.p.water <= 0.7 && CLASSES.D.p.water <= CLASSES.C.p.water, 'water chance for C/D types above the evidence');
 }
 
 // ---------- 2. raw data integrity ----------
@@ -80,6 +82,7 @@ for (const o of objs) {
   if (e.profit > 5e9) issues.push(`implausible profit ${e.profit}`);
   for (const it of e.items) if (!(it.chance >= 0 && it.chance <= 0.97 && it.kg >= 0 && fin(it.value))) issues.push(`item ${it.k}`);
   if (e.payload > DEFAULTS.returnCap * 1000 + 1) issues.push('cargo over capacity');
+  if (e.propRet > 0 && !(e.tank > 0)) issues.push('return fuel without tanks');
   // each cargo goes to one place: water only sells at the depot, metals only on Earth
   for (const it of e.items) if (it.taken > 0 && (it.k === 'water') !== (e.to === 'depot')) issues.push(`${it.k} sold at ${e.to}`);
   if (issues.length && bad++ < 15) fail(`${o.name}: ${issues.join(', ')}`);

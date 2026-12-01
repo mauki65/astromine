@@ -42,7 +42,7 @@ export function lamDv(r) {
   const vArr = Math.sqrt(Math.max(0, r.vEntry ** 2 - entrySpeed(0) ** 2));
   return {
     leo: depLEO(r.vinf), moon: depMoon(r.vinf), dvArr: r.arr, ret: r.d3,
-    retDepot: r.d3 - Math.max(0, r.vEntry - 12) + capL1(vArr), transferYr: (r.tof + r.tofRet) / 2 / 365.25,
+    retDepot: r.d3 - Math.max(0, r.vEntry - 12) + capL1(vArr), fromL1: capL1(r.vinf), transferYr: (r.tof + r.tofRet) / 2 / 365.25,
   };
 }
 export function applyLambert(o, r) {

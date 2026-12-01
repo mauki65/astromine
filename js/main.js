@@ -572,10 +572,11 @@ function renderDetail(o) {
     <h3>Economics</h3>
     <div class="kv">
       <span>Expected revenue (after ${S.risk}% risk)</span><span class="pos">${money(ev.expRevenue)}</span>
-      <span>Launch (${mass(ev.launchMass)} @ $${(S.base === 'moon' ? S.costEarth * S.moonPct / 100 : S.costEarth).toLocaleString()}/kg)</span><span class="neg">−${money(ev.costLaunch).slice(0)}</span>
+      <span>Launch and fuel (${ev.to === 'depot' && ev.trips > 1 ? 'later trips refuel at the depot' : `${mass(ev.launchMass)} @ $${(S.base === 'moon' ? S.costEarth * S.moonPct / 100 : S.costEarth).toLocaleString()}/kg`})</span><span class="neg">−${money(ev.costLaunch).slice(0)}</span>
       <span>Spacecraft (1/${ev.trips} of $${S.buildCost.toLocaleString()}M) + operations</span><span class="neg">−${money(ev.costFixed)}</span>
       <span>Processing ${mass(ev.ore)} ore</span><span class="neg">−${money(ev.costProc)}</span>
-      <span>Return fuel</span><span>${ev.useIsru ? 'made from asteroid water' : mass(ev.propRet) + ' carried'}</span>
+      <span>Return fuel</span><span>${ev.useIsru ? `${mass(ev.propRet)} made from asteroid water` : mass(ev.propRet) + ' carried'}</span>
+      <span>Fuel tanks</span><span>${mass(ev.tank)}</span>
       ${ev.shield ? `<span>Heat shield for Earth entry</span><span>${mass(ev.shield)}</span>` : ''}
     </div>
     <h3>Getting there</h3>
