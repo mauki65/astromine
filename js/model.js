@@ -171,21 +171,22 @@ export function prepare(row, F) {
 }
 
 // ---------- Economics ----------
-// Two ways to sell a cargo, and each mission takes the better one:
-//  • metals → Earth: a heat-shielded capsule enters the atmosphere, metals sell at market prices;
-//  • water  → fuel depot at Earth–Moon L1: there is no market yet. Buyers' alternative is to launch
-//    water from Earth (or the Moon) to the depot, so asteroid water must sell below that cost –
-//    a new, unproven supplier is assumed to need a 20% discount to win contracts.
-// The spacecraft is reused for several trips; its build cost and launch are shared between them.
+// One reusable spacecraft per asteroid. Each trip it brings back up to `returnCap` tonnes:
+//  • metals → Earth in a heat-shielded capsule, sold at market prices, or
+//  • water  → a fuel depot at Earth–Moon L1, priced 20% below launching the same water there from Earth
+//    (or the Moon) – buyers' only alternative; no such market exists yet.
+// Return fuel is made from asteroid water when there is enough. The ship flies until it is lost
+// (`risk` per trip) or reaches `trips`; if the first visit finds no water for the fuel home, the venture ends.
 export const DEFAULTS = {
   base: 'earth', costEarth: 500, moonPct: 10, dryMass: 25, buildCost: 1000, trips: 10, opsCost: 10,
-  isp: 380, oreCap: 50000, returnCap: 400, recovery: 60, procCost: 20, stayMonths: 9, risk: 20,
-  isru: true, impact: true, launchMode: 'best',
+  isp: 380, returnCap: 400, stayMonths: 9, risk: 5, launchMode: 'best',
 };
 const DEPOT = { fromLEO: 3.77, fromLLO: 0.64 };  // km/s to Earth–Moon L1
-export const WATER_DISCOUNT = 0.2;               // asteroid water sells this much below the launch alternative
+const WATER_DISCOUNT = 0.2;               // asteroid water sells this much below the launch alternative
 const TANK = 0.10;                                // fuel-tank mass per kg of return fuel (hydrogen–oxygen stages)
 const SHIELD = 0.15;                              // heat-shield capsule mass per kg of metal cargo
+const RECOVERY = 0.6;                      // share of each material actually extracted
+const ORE = 50000;                                // t of rock one ship can dig and process per stay (~185 t/day)
 const G0 = 9.80665;
 const ve = S => Math.max(50, S.isp) * G0 / 1000;   // floor keeps half-typed inputs finite
 const perKgLaunch = S => S.base === 'moon' ? S.costEarth * S.moonPct / 100 : S.costEarth;
@@ -196,62 +197,65 @@ export function waterPrice(S) {
 }
 
 function route(o, S, prices, to) {
-  const C = CLASSES[o.cls], v = ve(S);
-  const ore = Math.min(S.oreCap * 1000, o.mass * 0.5);       // kg processed
-  const items = [];
-  for (const k of ORDER) {
-    const grade = C.g[k] || 0; if (!grade) continue;
-    const M = MATERIALS[k];
-    const chance = Math.min(0.97, C.p[M.group] * (0.4 + 0.6 * o.conf));
-    const kg = ore * grade * S.recovery / 100;
+  const C = CLASSES[o.cls], v = ve(S), launchKg = perKgLaunch(S);
+  const rock = Math.min(ORE * 1000, o.mass * 0.5);            // rock processed per stay (kg)
+  const items = ORDER.filter(k => C.g[k]).map(k => {
     const sells = to === 'depot' ? k === 'water' : k !== 'water';
-    items.push({ k, grade, chance, kg, price: sells ? (k === 'water' ? waterPrice(S) : prices[k] || 0) : 0 });
-  }
+    return {
+      k, grade: C.g[k], chance: Math.min(0.97, C.p[MATERIALS[k].group] * (0.4 + 0.6 * o.conf)),
+      kg: rock * C.g[k] * RECOVERY, price: sells ? (k === 'water' ? waterPrice(S) : prices[k] || 0) : 0,
+    };
+  });
   const dvRet = to === 'depot' ? o.dv.retDepot : o.dv.ret;
-  const dry = S.dryMass * 1000, shieldK = to === 'earth' ? SHIELD : 0;
-  // Return fuel per kg of ship+cargo, including the tanks that hold it (they need fuel too).
-  const mr0 = Math.exp(dvRet / v) - 1, mrRet = mr0 / Math.max(0.1, 1 - TANK * mr0);
   const dvOut = (S.base === 'moon' ? o.dv.moon : o.dv.leo) + o.dv.dvArr, mrOut = Math.exp(dvOut / v) - 1;
-  // Return fuel from asteroid water – only if the rock holds enough to bring at least the empty ship home.
+  const dry = S.dryMass * 1000, shieldK = to === 'earth' ? SHIELD : 0;
+  // Return fuel per kg of ship + cargo, including the tanks that hold it (they need fuel too).
+  const mr0 = Math.exp(dvRet / v) - 1, mrRet = mr0 / Math.max(0.1, 1 - TANK * mr0);
+  // Fuel home from asteroid water if the rock holds enough to bring at least the empty ship back;
+  // at the depot only what is left after fuelling the trip home is sold.
   const w = items.find(i => i.k === 'water');
-  const useIsru = S.isru && (C.g.water || 0) > 0.02 && w.kg >= dry * mrRet;
-  // Water sold at the depot is what is left after fuelling the trip home (the cargo itself needs fuel too).
+  const useIsru = !!w && C.g.water > 0.02 && w.kg >= dry * mrRet;
   if (useIsru && to === 'depot') w.kg = (w.kg - dry * mrRet) / (1 + mrRet);
-  // What one more kg of cargo costs to bring back: its heat shield, plus return fuel if that is launched
-  // from Earth, all of which must first be pushed out to the asteroid. Cargo worth less than this stays behind
-  // (nobody hauls 300 t of nickel home at a loss).
-  const carry = (shieldK + (useIsru ? 0 : (1 + shieldK) * mrRet)) * (1 + mrOut) * perKgLaunch(S);
+  // Only carry what is worth more than its heat shield and (Earth-launched) fuel – iron stays behind.
+  const carry = (shieldK + (useIsru ? 0 : (1 + shieldK) * mrRet)) * (1 + mrOut) * launchKg;
   let cap = S.returnCap * 1000, revenue = 0;
   for (const it of [...items].sort((a, b) => b.price * b.chance - a.price * a.chance)) {
-    const take = it.price * it.chance * (1 - S.risk / 100) > carry ? Math.min(it.kg, cap) : 0;
-    it.taken = take; cap -= take;
-    const sup = MATERIALS[it.k].supply;
-    it.realized = S.impact && sup ? it.price / (1 + take / (sup * 1000)) : it.price;  // depot water: price is a ceiling, no market to flood
-    it.value = take * it.realized * it.chance;
+    it.taken = it.price * it.chance > carry ? Math.min(it.kg, cap) : 0;
+    cap -= it.taken;
+    it.value = it.taken * it.price * it.chance;
     revenue += it.value;
   }
   const payload = S.returnCap * 1000 - cap, shield = payload * shieldK;
   const propRet = (dry + payload + shield) * mrRet, tank = TANK * propRet;
   const launchedRet = useIsru ? 0 : propRet;
-  const outMass = dry + tank + shield + launchedRet;                // tanks fly out every trip (outbound fuel uses them too)
+  const outMass = dry + tank + shield + launchedRet;              // tanks fly out every trip (outbound fuel uses them too)
   const propOut = outMass * mrOut;
-  const trips = Math.max(1, S.trips || 1);
-  const launchMass = (dry + tank) / trips + shield + launchedRet + propOut;   // the ship itself is launched once
   const years = 2 * o.dv.transferYr + S.stayMonths / 12;
-  // First trip leaves from low Earth (or lunar) orbit. A ship that sold water at the depot starts the next
-  // trips there, refuelled with its own water (worth the depot price) – unless launching fuel is cheaper.
-  const first = launchMass * perKgLaunch(S);
-  const fromDepot = to === 'depot' && o.dv.fromL1 != null
-    ? outMass * (Math.exp((o.dv.fromL1 + o.dv.dvArr) / v) - 1) * waterPrice(S) + (shield + launchedRet) * perKgLaunch(S) : Infinity;
-  const costLaunch = (first + (trips - 1) * Math.min(first, fromDepot)) / trips;
-  const costProc = (ore / 1000) * S.procCost;
-  const costFixed = S.buildCost * 1e6 / trips + S.opsCost * 1e6 * years;
-  const cost = costLaunch + costProc + costFixed;
-  const expRevenue = revenue * (1 - S.risk / 100);
-  const profit = expRevenue - cost;
+
+  // Campaign: the ship flies until it is lost (risk per trip) or reaches `trips`.
+  const r = Math.min(0.99, Math.max(0, S.risk / 100)), N = Math.max(1, Math.round(S.trips || 1));
+  const flights = r > 0 ? (1 - Math.pow(1 - r, N)) / r : N;     // expected trips flown
+  // First trip leaves from low Earth (or lunar) orbit; a ship that sold water at the depot starts the next
+  // ones there, refuelled with its own water (worth the depot price) – unless launching fuel is cheaper.
+  const launchMass = dry + tank + shield + launchedRet + propOut;
+  const first = launchMass * launchKg;
+  const later = (shield + launchedRet + propOut) * launchKg;
+  const fromDepot = to === 'depot' ? outMass * (Math.exp((o.dv.fromL1 + o.dv.dvArr) / v) - 1) * waterPrice(S) + (shield + launchedRet) * launchKg : Infinity;
+  const tripCost = (first - (dry + tank) * launchKg) + S.opsCost * 1e6 * years;   // per trip, ship itself excluded
+  const laterCost = Math.min(later, fromDepot) + S.opsCost * 1e6 * years;
+  // If the fuel home must come from water, the first visit shows whether it is there (chance q).
+  const q = useIsru ? w.chance : 1;
+  const V = revenue - (useIsru && w.value ? w.value * (1 - 1 / w.chance) : 0);   // per successful trip, water known to be there
+  const shipCost = S.buildCost * 1e6 + (dry + tank) * launchKg;
+  const run = q * (tripCost + (flights - 1) * laterCost) + (1 - q) * tripCost;
+  const income = q * (1 - r) * flights * V;
+  const trips = q * flights + (1 - q);                          // expected trips actually flown
+  const profit = (income - run - shipCost) / trips;
+  const expRevenue = income / trips, costFixed = shipCost / trips, costLaunch = (run / trips) - S.opsCost * 1e6 * years;
+  const cost = expRevenue - profit;
   return {
-    to, items, revenue, expRevenue, cost, costLaunch, costProc, costFixed, profit, roi: profit / cost,
-    launchMass, propOut, propRet, tank, useIsru, payload, shield, ore, dvOut, dvRet, years, trips,
+    to, items, revenue, expRevenue, cost, costLaunch, costFixed, profit, roi: profit / cost,
+    launchMass, propOut, propRet, tank, useIsru, payload, shield, dvOut, dvRet, years, trips, flights, q, r, N,
   };
 }
 export function evaluate(o, S, prices) {

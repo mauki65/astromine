@@ -13,8 +13,8 @@ const store = {
   get(k, d) { try { const v = localStorage.getItem('astromine.' + k); return v ? JSON.parse(v) : d; } catch { return d; } },
   set(k, v) { try { localStorage.setItem('astromine.' + k, JSON.stringify(v)); } catch {} },
 };
-// Saved settings from before the Nov 2026 model fix (v2) used other defaults – keep only the launch choices.
-const SV = 2, saved = store.get('settings', {});
+// Saved settings from an older model used other defaults – keep only the launch choices.
+const SV = 3, saved = store.get('settings', {});
 const S = { ...DEFAULTS, ...(saved.v === SV ? saved : { base: saved.base || DEFAULTS.base, launchMode: saved.launchMode || DEFAULTS.launchMode }), v: SV };
 const st = {
   jd: jdNow(), live: true, playing: false, speed: 1, frame: store.get('frame', 'earth'),
@@ -376,32 +376,25 @@ const FIELDS = [
   ['costEarth', 'Earth → LEO launch ($/kg)'],
   ['moonPct', 'Moon → lunar orbit (% of Earth)', 'moon'],
   ['buildCost', 'Spacecraft build ($M)'],
-  ['trips', 'Trips per spacecraft'],
+  ['trips', 'Trips per spacecraft (max)'],
   ['opsCost', 'Operations ($M / year)'],
-  ['procCost', 'Processing ($ / t ore)'],
   ['h', 'Spacecraft'],
   ['dryMass', 'Dry mass (t)'],
   ['isp', 'Engine Isp (s)'],
-  ['oreCap', 'Ore processed (t)'],
   ['returnCap', 'Max return cargo (t)'],
   ['stayMonths', 'Time at asteroid (months)'],
-  ['h', 'Risk & market'],
-  ['recovery', 'Metal recovery (%)'],
-  ['risk', 'Mission failure risk (%)'],
-  ['isru', 'Make return fuel from asteroid water', 'chk'],
-  ['impact', 'Price drops if you flood the market', 'chk'],
+  ['risk', 'Chance of losing it per trip (%)'],
 ];
-const PCT = new Set(['recovery', 'risk']);   // percentages cannot exceed 100
+const PCT = new Set(['risk']);   // percentages cannot exceed 100
 function renderSettings() {
   $('#settings').innerHTML = FIELDS.map(([k, label, x]) => {
     if (k === 'h') return `<h4>${label}</h4>`;
-    if (x === 'chk') return `<label class="chk"><input type="checkbox" data-k="${k}" ${S[k] ? 'checked' : ''}>${label}</label>`;
     if (x && x !== S.base) return '';
     return `<label for="s-${k}">${label}</label><input id="s-${k}" type="number" min="0" step="any" data-k="${k}" value="${S[k]}">`;
   }).join('');
   $('#settings').querySelectorAll('input').forEach(inp => inp.oninput = () => {
     const k = inp.dataset.k, v = Math.max(0, +inp.value || 0);
-    S[k] = inp.type === 'checkbox' ? inp.checked : PCT.has(k) ? Math.min(100, v) : v;
+    S[k] = PCT.has(k) ? Math.min(100, v) : v;
     if (inp.dataset.k === 'stayMonths') resetLambert();
     store.set('settings', S); recompute();
   });
@@ -571,14 +564,15 @@ function renderDetail(o) {
       : `Brought to Earth in a heat-shielded capsule and sold at market prices.`} Chance × grade × recovery × price, most valuable first, up to ${S.returnCap} t. Cargo worth less than it costs to carry home stays behind.</div>
     <h3>Economics</h3>
     <div class="kv">
-      <span>Expected revenue (after ${S.risk}% risk)</span><span class="pos">${money(ev.expRevenue)}</span>
-      <span>Launch and fuel (${ev.to === 'depot' && ev.trips > 1 ? 'later trips refuel at the depot' : `${mass(ev.launchMass)} @ $${(S.base === 'moon' ? S.costEarth * S.moonPct / 100 : S.costEarth).toLocaleString()}/kg`})</span><span class="neg">−${money(ev.costLaunch).slice(0)}</span>
-      <span>Spacecraft (1/${ev.trips} of $${S.buildCost.toLocaleString()}M) + operations</span><span class="neg">−${money(ev.costFixed)}</span>
-      <span>Processing ${mass(ev.ore)} ore</span><span class="neg">−${money(ev.costProc)}</span>
+      <span>Expected revenue</span><span class="pos">${money(ev.expRevenue)}</span>
+      <span>Launch and fuel${ev.to === 'depot' ? ' (later trips refuel at the depot)' : ''}</span><span class="neg">−${money(ev.costLaunch)}</span>
+      <span>Operations (${ev.years.toFixed(1)} yr)</span><span class="neg">−${money(S.opsCost * 1e6 * ev.years)}</span>
+      <span>Spacecraft ($${S.buildCost.toLocaleString()}M + launch, over ~${ev.trips.toFixed(1)} trips)</span><span class="neg">−${money(ev.costFixed)}</span>
       <span>Return fuel</span><span>${ev.useIsru ? `${mass(ev.propRet)} made from asteroid water` : mass(ev.propRet) + ' carried'}</span>
       <span>Fuel tanks</span><span>${mass(ev.tank)}</span>
       ${ev.shield ? `<span>Heat shield for Earth entry</span><span>${mass(ev.shield)}</span>` : ''}
     </div>
+    <div class="note">The ship flies up to ${ev.N} trips and is lost on ${Math.round(ev.r * 100)}% of them, so it lasts ~${ev.flights.toFixed(1)} trips.${ev.q < 1 ? ` Its fuel home comes from asteroid water: if the first visit finds none (${Math.round((1 - ev.q) * 100)}% chance) the venture ends there, so ~${ev.trips.toFixed(1)} trips are expected overall.` : ''}</div>
     <h3>Getting there</h3>
     <div class="callout" id="lam">${lamText(o)}</div>
     <div class="kv">

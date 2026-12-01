@@ -15,7 +15,7 @@ const chg = v => v == null ? '<span class="muted">–</span>' : `<span class="${
 
 // JPL close-approach dates look like "2026-Nov-20 03:12"; parse by hand (Date.parse differs between browsers)
 const MON = { Jan: 0, Feb: 1, Mar: 2, Apr: 3, May: 4, Jun: 5, Jul: 6, Aug: 7, Sep: 8, Oct: 9, Nov: 10, Dec: 11 };
-export function cadTime(s) {
+function cadTime(s) {
   const m = String(s).match(/^(\d{4})-(\w{3})-(\d{2})(?: (\d{2}):(\d{2}))?/);
   return m && MON[m[2]] !== undefined ? Date.UTC(+m[1], MON[m[2]], +m[3], +(m[4] || 0), +(m[5] || 0)) : NaN;
 }
@@ -82,7 +82,7 @@ export function renderReport({ ranked, prices, cadList = [], past = null, refDat
   <a class="cta" href="../">Open the live map →</a>
 
   <h2>${profitable ? 'Top 10 targets right now' : 'The 10 closest to paying off'}</h2>
-  <p class="muted">Default mission: launch from low Earth orbit at $${S.costEarth}/kg, ${S.stayMonths}-month stay, ${S.returnCap} t cargo back. Launch dates are exact trajectories over the next 10 years. Spacecraft ($${(S.buildCost / 1000).toFixed(1)}B) reused for ${S.trips} trips. <b>Key assumption:</b> water is sold as rocket fuel at a depot near the Moon for $${Math.round(waterPrice(S)).toLocaleString('en-US')}/kg — 20% below what launching the same water from Earth would cost. No such market exists yet. Change the assumptions on the map.</p>
+  <p class="muted">Default mission: launch from low Earth orbit at $${S.costEarth}/kg, ${S.stayMonths}-month stay, ${S.returnCap} t cargo back. Launch dates are exact trajectories over the next 10 years. Spacecraft ($${(S.buildCost / 1000).toFixed(1)}B) reused for up to ${S.trips} trips, lost on ${S.risk}% of them. <b>Key assumption:</b> water is sold as rocket fuel at a depot near the Moon for $${Math.round(waterPrice(S)).toLocaleString('en-US')}/kg — 20% below what launching the same water from Earth would cost. No such market exists yet. Change the assumptions on the map.</p>
   <div class="tablewrap"><table>
     <thead><tr><th>#</th><th>Object</th><th>Tier</th><th style="text-align:right">Profit / trip</th><th style="text-align:right">Δv round trip</th><th style="text-align:right">Best launch</th><th style="text-align:right">${refDate ? `Rank vs ${refDate}` : 'Rank change'}</th></tr></thead>
     <tbody>${topRows}</tbody></table></div>

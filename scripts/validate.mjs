@@ -77,7 +77,8 @@ for (const o of objs) {
   if (!(fin(o.mass) && o.mass > 0)) issues.push('mass');
   if (!CLASSES[o.cls]) issues.push(`class ${o.cls}`);
   for (const k of ['leo', 'moon', 'dvArr', 'ret', 'retDepot']) if (!(fin(d[k]) && d[k] >= 0 && d[k] < 80)) issues.push(`dv.${k}=${d[k]}`);
-  for (const k of ['revenue', 'expRevenue', 'cost', 'profit', 'launchMass']) if (!fin(e[k])) issues.push(`ev.${k}`);
+  for (const k of ['revenue', 'expRevenue', 'cost', 'profit', 'launchMass', 'trips']) if (!fin(e[k])) issues.push(`ev.${k}`);
+  if (!(e.trips >= 1 && e.trips <= DEFAULTS.trips && e.q > 0 && e.q <= 1)) issues.push(`trips ${e.trips} q ${e.q}`);
   if (e.cost <= 0 || e.launchMass <= 0) issues.push('cost/launchMass ≤ 0');
   if (e.profit > 5e9) issues.push(`implausible profit ${e.profit}`);
   for (const it of e.items) if (!(it.chance >= 0 && it.chance <= 0.97 && it.kg >= 0 && fin(it.value))) issues.push(`item ${it.k}`);
